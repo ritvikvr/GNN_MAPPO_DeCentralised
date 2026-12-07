@@ -34,6 +34,8 @@ def main():
     parser.add_argument("--method", default="gnn_mappo")
     parser.add_argument("--uavs", type=int, default=20)
     parser.add_argument("--tasks", type=int, default=50)
+    parser.add_argument("--bases", type=int, default=None)
+    parser.add_argument("--arena", type=float, default=None)
     parser.add_argument("--seed", type=int, default=2_000_100)
     parser.add_argument("--checkpoint", default="checkpoints/best.pt")
     parser.add_argument("--fps", type=int, default=20, help="Video framerate (default 20)")
@@ -43,7 +45,12 @@ def main():
     args = parser.parse_args()
 
     print(f"Initializing simulation: {args.method}, {args.uavs} UAVs, {args.tasks} tasks...")
-    cfg = load_config(overrides=[f"env.n_uavs={args.uavs}", f"env.n_tasks={args.tasks}"])
+    overrides = [f"env.n_uavs={args.uavs}", f"env.n_tasks={args.tasks}"]
+    if args.bases is not None:
+        overrides.append(f"env.n_bases={args.bases}")
+    if args.arena is not None:
+        overrides.append(f"env.arena={args.arena}")
+    cfg = load_config(overrides=overrides)
     pol, cfg = make_policy(args.method, cfg, args.checkpoint)
     env = UAVTaskEnv(cfg)
 

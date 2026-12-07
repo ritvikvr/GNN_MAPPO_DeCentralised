@@ -54,6 +54,14 @@ class Reservation:
     confirm_window: int = 0 # adaptive learned confirmation window (0 = fallback to table default)
     protocol_intent: int = 0 # sender protocol intent (0=AUTO, 1=DEFEND, 2=YIELD, 3=RENEW)
 
+    @property
+    def reservation_id(self) -> int:
+        return self.msg_id
+
+    @property
+    def last_updated_timestamp(self) -> int:
+        return self.timestamp
+
 
 class Outcome(IntEnum):
     ACCEPTED = 0
@@ -229,16 +237,19 @@ class LocalReservationTable:
             self.claims[tid] = res
             return Outcome.ACCEPTED
         if ex.uav_id == res.uav_id:
-            if (int(res.status), res.timestamp) >= (int(ex.status), ex.timestamp):
+            if res.version < ex.version:
+                return Outcome.STALE
+            if (int(res.status), res.timestamp, res.expiry) >= (int(ex.status), ex.timestamp, ex.expiry):
                 self.claims[tid] = res
                 return Outcome.RENEWED
-            return Outcome.DUPLICATE
+            return Outcome.STALE
         # ---- genuine conflict between two different UAVs
         # Policy Protocol Head: YIELD (intent == 2) yields immediately to prevent thrashing
         own_involved = self.own is not None and self.own.task_id == tid
         if own_involved and protocol_intent == 2 and int(self.own.status) < int(ResStatus.EXECUTING):
             self.claims[tid] = res
             self.own = None
+            self.yield_cooldown[tid] = t + 8
             return Outcome.LOST_OWN
 
         # Policy Protocol Head: DEFEND (intent == 1)
@@ -305,3 +316,27 @@ class LocalReservationTable:
 
     def live_claims(self) -> List[Reservation]:
         return [c for c in self.claims.values() if c.status.live]
+
+    def is_in_cooldown(self, tid: int, t: int) -> bool:
+        """Return True if task `tid` is currently in the 8-step yield cooldown."""
+        exp = self.yield_cooldown.get(tid, 0)
+        if t >= exp:
+            self.yield_cooldown.pop(tid, None)
+            return False
+        return True
+
+    def detect_stale_reservations(self, t: int) -> List[int]:
+        """Identify and purge stale remote reservations (expired, failed owner, or outdated epoch)."""
+        stale_tids: List[int] = []
+        for tid, c in list(self.claims.items()):
+            if c.uav_id == self.uav_id:
+                continue
+            if t > c.expiry or c.uav_id in self.confirmed_failed_uavs or c.version < self.epoch(tid):
+                self.claims.pop(tid, None)
+                stale_tids.append(tid)
+        return stale_tids
+
+    def has_confirmed_conflict(self, tid: int) -> bool:
+        """Return True if another UAV holds a confirmed/executing claim on `tid`."""
+        c = self.claims.get(tid)
+        return c is not None and c.uav_id != self.uav_id and int(c.status) >= int(ResStatus.CONFIRMED)

@@ -86,7 +86,7 @@ class FeasibilityChecker:
         return uav.energy >= self.return_energy(uav.pos)
 
     # ----------------------------------------------------------------- main check
-    def check(self, uav: Any, tasks: TaskArrays, now: float) -> Feasibility:
+    def check(self, uav: Any, tasks: TaskArrays, now: float, wind: np.ndarray | None = None) -> Feasibility:
         n = len(tasks.cap)
         env, s = self.env, self.safety
         reasons = np.zeros(n, dtype=np.int64)
@@ -104,11 +104,30 @@ class FeasibilityChecker:
                 if segment_circle_blocked(uav.pos, tasks.pos[k], self.zones):
                     reasons[k] |= NOFLY
         dist = np.linalg.norm(tasks.pos - uav.pos[None, :], axis=1)
-        eta = np.asarray(nominal_travel_time(dist, uav.speed))
-        e_tr = np.asarray(nominal_travel_energy(dist, env))
+        if wind is not None and np.linalg.norm(wind) > 1e-9:
+            w = np.asarray(wind, dtype=np.float64).reshape(1, 2)
+            safe_d = np.maximum(dist, 1e-6)[:, None]
+            u_dir = (tasks.pos - uav.pos[None, :]) / safe_d
+            eff_speed = np.maximum(0.1 * uav.speed, uav.speed + np.sum(u_dir * w, axis=1))
+            wind_factor = np.where(dist > 1e-6, uav.speed / eff_speed, 1.0)
+            eta = np.asarray(nominal_travel_time(dist, uav.speed)) * wind_factor
+            e_tr = np.asarray(nominal_travel_energy(dist, env)) * wind_factor
+        else:
+            eta = np.asarray(nominal_travel_time(dist, uav.speed))
+            e_tr = np.asarray(nominal_travel_energy(dist, env))
         e_sv = np.asarray(service_energy(tasks.service, env))
-        d_back = np.linalg.norm(tasks.pos[:, None, :] - self.bases[None, :, :], axis=2).min(axis=1)
-        e_back = np.asarray(nominal_travel_energy(d_back, env)) * (1.0 + s.energy_margin)
+        base_vecs = self.bases[None, :, :] - tasks.pos[:, None, :]
+        base_dists = np.linalg.norm(base_vecs, axis=2)
+        nearest_idx = np.argmin(base_dists, axis=1)
+        d_back = base_dists[np.arange(n), nearest_idx]
+        if wind is not None and np.linalg.norm(wind) > 1e-9:
+            w = np.asarray(wind, dtype=np.float64)
+            b_dir = base_vecs[np.arange(n), nearest_idx] / np.maximum(d_back, 1e-6)[:, None]
+            eff_b_speed = np.maximum(0.1 * uav.speed, uav.speed + np.sum(b_dir * w[None, :], axis=1))
+            b_wind_factor = np.where(d_back > 1e-6, uav.speed / eff_b_speed, 1.0)
+            e_back = np.asarray(nominal_travel_energy(d_back, env)) * b_wind_factor * (1.0 + s.energy_margin)
+        else:
+            e_back = np.asarray(nominal_travel_energy(d_back, env)) * (1.0 + s.energy_margin)
         need = (e_tr * (1.0 + s.energy_margin)) + e_sv + e_back
         usable = uav.energy - self.reserve_energy(uav.capacity)
         margin = usable - need

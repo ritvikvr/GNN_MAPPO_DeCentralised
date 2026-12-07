@@ -33,6 +33,9 @@ class Message:
     size_bytes: int
     send_time: int
     msg_id: int = -1
+    receiver_id: int = -1
+    sequence_number: int = -1
+    message_validity: bool = True
 
 
 class CommNetwork:

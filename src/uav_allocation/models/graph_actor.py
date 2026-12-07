@@ -50,9 +50,18 @@ class DenseGATv2(nn.Module):
         self.w_e = nn.Linear(hidden, hidden, bias=False)
         self.att = nn.Parameter(torch.empty(heads, self.hd))
         nn.init.xavier_uniform_(self.att)
+        self.comm_beta = nn.Parameter(torch.tensor(0.5))
+        self.last_alpha: Optional[torch.Tensor] = None
         self.out = nn.Linear(hidden, hidden)
 
-    def forward(self, dst: torch.Tensor, src: torch.Tensor, edge: torch.Tensor, adj: torch.Tensor) -> torch.Tensor:
+    def forward(
+        self,
+        dst: torch.Tensor,
+        src: torch.Tensor,
+        edge: torch.Tensor,
+        adj: torch.Tensor,
+        reliability: Optional[torch.Tensor] = None,
+    ) -> torch.Tensor:
         B, Nd, _ = dst.shape
         Ns = src.shape[1]
         xl = self.w_l(src).view(B, 1, Ns, self.heads, self.hd)
@@ -62,12 +71,16 @@ class DenseGATv2(nn.Module):
         if self.agg == "attention":
             z = F.leaky_relu(xl + xr + ee, 0.2)
             s = (z * self.att).sum(-1)                           # [B,Nd,Ns,heads]
+            if reliability is not None:
+                r_bias = self.comm_beta * torch.log(reliability.clamp(min=1e-4)).unsqueeze(-1)
+                s = s + r_bias
             s = s.masked_fill(~m, NEG)
             alpha = torch.softmax(s, dim=2) * m                  # rows without neighbours -> exactly 0
         else:                                                    # mean aggregation ablation
             cnt = m.sum(dim=2, keepdim=True).clamp(min=1)
             alpha = m.float() / cnt
             alpha = alpha.expand(-1, -1, -1, self.heads)
+        self.last_alpha = alpha.detach()
         msg = (alpha.unsqueeze(-1) * (xl + ee)).sum(dim=2)       # [B,Nd,heads,hd]
         return self.out(msg.reshape(B, Nd, self.h))
 

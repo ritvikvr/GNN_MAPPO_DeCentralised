@@ -94,7 +94,8 @@ class HeteroLayer(nn.Module):
         self.ff_u = mlp(hidden, hidden * 2, hidden)
 
     def forward(self, hu, ht, hb, eu_uu, eu_ut, eu_ub, adj_uu, adj_ut, adj_ub):
-        mu = self.uu(hu, hu, eu_uu, adj_uu) + self.ut(hu, ht, eu_ut, adj_ut) + self.ub(hu, hb, eu_ub, adj_ub)
+        rel_uu = torch.sigmoid(eu_uu[..., 0]).clamp(min=1e-4, max=1.0)
+        mu = self.uu(hu, hu, eu_uu, adj_uu, reliability=rel_uu) + self.ut(hu, ht, eu_ut, adj_ut) + self.ub(hu, hb, eu_ub, adj_ub)
         mt = self.tu(ht, hu, eu_ut.transpose(1, 2), adj_ut.transpose(1, 2))
         mb = self.bu(hb, hu, eu_ub.transpose(1, 2), adj_ub.transpose(1, 2))
         hu = self.norm_u(hu + F.elu(mu))

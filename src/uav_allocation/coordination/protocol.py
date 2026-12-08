@@ -36,6 +36,7 @@ class CoordinationLayer:
         self.metrics["sent_heartbeats"] = 0
         self.metrics["discovery_latencies"] = []    # t_detected - t_created
         self._ids = itertools.count(1_000_000)    # claim msg ids (distinct from network ids)
+        self._was_partitioned = False
 
     # ------------------------------------------------------------------ topology
     def begin_step(self, t: int, pos: np.ndarray, alive: np.ndarray) -> None:
@@ -45,6 +46,16 @@ class CoordinationLayer:
             dead_uavs = {i for i, is_alive in enumerate(alive) if not is_alive}
             for tab in self.tables:
                 tab.confirmed_failed_uavs = dead_uavs
+        # Post-split claim merge: when a network partition heals, immediately broadcast live claims
+        part_now = self.comm.partition_active(t)
+        if self._was_partitioned and not part_now and self.cc.enabled:
+            for uid in range(self.n):
+                if alive[uid]:
+                    tab = self.tables[uid]
+                    for claim in tab.live_claims():
+                        self._send_claim(uid, claim, tab.tasks.get(claim.task_id), t)
+            self.metrics["partition_merges"] += 1
+        self._was_partitioned = part_now
 
     def set_protocol_intent(self, uid: int, intent: int) -> None:
         self.protocol_intents[uid] = int(intent)

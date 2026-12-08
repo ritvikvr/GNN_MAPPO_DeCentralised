@@ -70,6 +70,8 @@ class SafetyConfig:
     energy_margin: float = 0.10
     time_margin: float = 0.15
     energy_filter: bool = True
+    wind_aware_energy: bool = True
+    cbf_enabled: bool = True
     emergency_policy: str = "land_in_place"
 
 

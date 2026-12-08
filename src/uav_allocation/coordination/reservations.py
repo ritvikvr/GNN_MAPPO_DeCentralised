@@ -306,12 +306,8 @@ class LocalReservationTable:
                 self.claims[o.task_id] = r
                 self._last_renew = t
                 out.append(r)
-        for tid, c in list(self.claims.items()):
-            # Failure-aware reservation expiry: if the owner is confirmed failed, release immediately without waiting for lease
-            owner_failed = (c.uav_id in self.confirmed_failed_uavs)
-            if c.uav_id != self.uav_id and (t > c.expiry or owner_failed):
-                self.claims.pop(tid)           # lease lapsed locally; epoch unchanged (see module docstring)
-                events.append(("lease_expired", tid))
+        for tid in self.detect_stale_reservations(t):
+            events.append(("lease_expired", tid))
         return out, events
 
     def live_claims(self) -> List[Reservation]:

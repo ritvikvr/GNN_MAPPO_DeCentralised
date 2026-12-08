@@ -25,6 +25,7 @@ import numpy as np
 from ..config import Config
 from ..coordination.bidding import compute_bid
 from ..coordination.protocol import CoordinationLayer
+from ..safety.cbf import CBFSafetyFilter
 from ..safety.feasibility import FeasibilityChecker, TaskArrays
 from .communication import CommNetwork
 from .dynamics import WindModel, move_towards, nominal_travel_energy, service_energy
@@ -61,6 +62,7 @@ class UAVTaskEnv:
         self.t = 0
         self.bases = self._make_bases()
         self.checker = FeasibilityChecker(e, cfg.safety, self.bases)
+        self.cbf = CBFSafetyFilter(d_min=15.0, gamma=1.0, v_max=20.0)
         self.uavs = self._make_uavs(r_scn)
         self.tasks = self._make_tasks(r_scn)
         self.wind = WindModel(e, r_dyn)
@@ -260,7 +262,8 @@ class UAVTaskEnv:
             return
         if u.task_id == a.task_id and tab.own is not None:
             return
-        feas = self.checker.check(u, self._tasks_arrays([info]), t)
+        wind_vec = self.wind.vec if self.cfg.safety.wind_aware_energy else None
+        feas = self.checker.check(u, self._tasks_arrays([info]), t, wind=wind_vec)
         if not feas.mask[0]:
             self._override(u, t, comp)
             return
@@ -316,7 +319,7 @@ class UAVTaskEnv:
                 self.m["invalid_actions"] += 1
                 return
             info = TaskInfo.from_task(task)
-            if not self.checker.check(u, self._tasks_arrays([info]), t).mask[0]:
+            if not self.checker.check(u, self._tasks_arrays([info]), t, wind=self.wind.vec if self.cfg.safety.wind_aware_energy else None).mask[0]:
                 self.m["safety_overrides"] += 1
                 return
             u.task_id, u.status, u.progress = task.id, UAVStatus.EN_ROUTE, 0.0
@@ -383,6 +386,14 @@ class UAVTaskEnv:
                     used = e.hover_energy_per_s * dt
                 else:
                     u.pos, step, used, u.vel = move_towards(u.pos, task.pos, u.speed, wind, dt, e)
+                    if self.cfg.safety.cbf_enabled:
+                        nbr_pos = [o.pos for o in self.uavs if o.id != u.id and o.status != UAVStatus.FAILED]
+                        nbr_vel = [o.vel for o in self.uavs if o.id != u.id and o.status != UAVStatus.FAILED]
+                        u_safe, _ = self.cbf.filter_velocity(u.pos, u.vel, nbr_pos, nbr_vel, v_max=u.speed)
+                        u.vel = u_safe
+                        self.m["cbf_interventions"] = float(self.cbf.metrics.cbf_interventions)
+                        self.m["cbf_qp_infeasible"] = float(self.cbf.metrics.qp_infeasible)
+                        self.m["min_inter_uav_dist"] = float(self.cbf.metrics.min_inter_uav_dist)
                     u.distance += step
                     if float(np.linalg.norm(task.pos - u.pos)) < 1e-6:
                         self._arrive(u, task, t, comp)
@@ -475,7 +486,8 @@ class UAVTaskEnv:
             if info is None:
                 continue
             # 3. Dynamic physical feasibility check (battery, speed, deadline from current UAV position)
-            feas = self.checker.check(u, self._tasks_arrays([info]), t)
+            wind_vec = self.wind.vec if self.cfg.safety.wind_aware_energy else None
+            feas = self.checker.check(u, self._tasks_arrays([info]), t, wind=wind_vec)
             if not feas.mask[0]:
                 continue
             # 4. Strict battery safety reserve after completing the candidate task and returning to base
@@ -584,7 +596,8 @@ class UAVTaskEnv:
                 info = tab.tasks.get(tid)
                 if info is None or tid in tab.done:
                     continue
-                feas = self.checker.check(u, self._tasks_arrays([info]), t)
+                wind_vec = self.wind.vec if self.cfg.safety.wind_aware_energy else None
+                feas = self.checker.check(u, self._tasks_arrays([info]), t, wind=wind_vec)
                 if not feas.mask[0]:
                     continue
                 d_base = float(np.linalg.norm(self.bases - task.pos[None, :], axis=1).min())

@@ -12,8 +12,9 @@ from typing import Tuple
 from .reservations import Reservation
 
 
-def priority_key(r: Reservation) -> Tuple[int, float, int]:
-    return (int(r.status), round(float(r.bid), 6), -int(r.uav_id))
+def priority_key(r: Reservation) -> Tuple[int, int, float, int]:
+    """Canonical total order: (generation/version, status, bid, -uav_id)."""
+    return (int(r.version), int(r.status), round(float(r.bid), 6), -int(r.uav_id))
 
 
 def winner(a: Reservation, b: Reservation) -> Reservation:

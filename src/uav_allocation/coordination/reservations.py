@@ -53,10 +53,16 @@ class Reservation:
     t_request: int = 0    # step the claim was first requested (latency bookkeeping)
     confirm_window: int = 0 # adaptive learned confirmation window (0 = fallback to table default)
     protocol_intent: int = 0 # sender protocol intent (0=AUTO, 1=DEFEND, 2=YIELD, 3=RENEW)
+    sequence_number: int = 0 # monotonic per-reservation renewal sequence
+    res_uid: str = ""        # persistent reservation identity across renewals
 
     @property
-    def reservation_id(self) -> int:
-        return self.msg_id
+    def reservation_id(self) -> str:
+        return self.res_uid if self.res_uid else f"{self.uav_id}:{self.task_id}:{self.version}"
+
+    @property
+    def generation(self) -> int:
+        return self.version
 
     @property
     def last_updated_timestamp(self) -> int:
@@ -163,7 +169,8 @@ class LocalReservationTable:
     # -------------------------------------------------------------- own claims
     def request(self, tid: int, bid: float, t: int, msg_id: int, confirm_window: int = 0) -> Reservation:
         r = Reservation(tid, self.uav_id, float(bid), self.epoch(tid), ResStatus.PROVISIONAL, t, t + self.lease,
-                        msg_id, t_request=t, confirm_window=int(confirm_window))
+                        msg_id, t_request=t, confirm_window=int(confirm_window),
+                        sequence_number=0, res_uid=f"{self.uav_id}:{tid}:{self.epoch(tid)}")
         self.claims[tid] = r
         self.own = r
         self._last_renew = t
@@ -241,7 +248,7 @@ class LocalReservationTable:
         if ex.uav_id == res.uav_id:
             if self.stale_protection and res.version < ex.version:
                 return Outcome.STALE
-            if not self.stale_protection or (int(res.status), res.timestamp, res.expiry) >= (int(ex.status), ex.timestamp, ex.expiry):
+            if not self.stale_protection or (int(res.status), res.sequence_number, res.timestamp, res.expiry) >= (int(ex.status), ex.sequence_number, ex.timestamp, ex.expiry):
                 self.claims[tid] = res
                 return Outcome.RENEWED
             return Outcome.STALE
@@ -305,7 +312,7 @@ class LocalReservationTable:
                 elif t >= o.expiry:   # never confirmed (e.g. radio kept failing): give up
                     events.append(("abandon", o.task_id))
             elif t - self._last_renew >= self.renew_period:
-                r = replace(o, timestamp=t, expiry=t + self.lease, msg_id=next(msg_ids))
+                r = replace(o, timestamp=t, expiry=t + self.lease, msg_id=next(msg_ids), sequence_number=o.sequence_number + 1)
                 self.own = r
                 self.claims[o.task_id] = r
                 self._last_renew = t
@@ -326,15 +333,27 @@ class LocalReservationTable:
         return True
 
     def detect_stale_reservations(self, t: int) -> List[int]:
-        """Identify and purge stale remote reservations (expired, failed owner, or outdated epoch)."""
+        """Identify and purge stale remote reservations (expired, failed owner, or outdated epoch).
+
+        P1: An EXECUTING reservation is not released solely on lease expiry unless its owner
+        is confirmed failed, separating logical ownership expiry from physical task occupancy.
+        """
         stale_tids: List[int] = []
         for tid, c in list(self.claims.items()):
             if c.uav_id == self.uav_id:
                 continue
-            if t > c.expiry or c.uav_id in self.confirmed_failed_uavs or c.version < self.epoch(tid):
+            owner_failed = c.uav_id in self.confirmed_failed_uavs
+            if c.status == ResStatus.EXECUTING and not owner_failed:
+                continue
+            if t > c.expiry or owner_failed or c.version < self.epoch(tid):
                 self.claims.pop(tid, None)
                 stale_tids.append(tid)
         return stale_tids
+
+    def merge_claims(self, claims: List[Reservation], t: int) -> None:
+        """Order-independent, idempotent reconciliation of peer claims preserving tombstones."""
+        for res in claims:
+            self.receive_claim(res, t)
 
     def has_confirmed_conflict(self, tid: int) -> bool:
         """Return True if another UAV holds a confirmed/executing claim on `tid`."""

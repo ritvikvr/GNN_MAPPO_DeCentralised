@@ -122,6 +122,8 @@ class LocalReservationTable:
         self.known_since: Dict[int, int] = {}
         self.confirmed_failed_uavs: set[int] = set()
         self.yield_cooldown: Dict[int, int] = {}  # tid -> step until which task is quarantined
+        self.stale_protection: bool = True
+        self.cooldown_steps: int = 8
 
     # -------------------------------------------------------------- knowledge
     def epoch(self, tid: int) -> int:
@@ -237,9 +239,9 @@ class LocalReservationTable:
             self.claims[tid] = res
             return Outcome.ACCEPTED
         if ex.uav_id == res.uav_id:
-            if res.version < ex.version:
+            if self.stale_protection and res.version < ex.version:
                 return Outcome.STALE
-            if (int(res.status), res.timestamp, res.expiry) >= (int(ex.status), ex.timestamp, ex.expiry):
+            if not self.stale_protection or (int(res.status), res.timestamp, res.expiry) >= (int(ex.status), ex.timestamp, ex.expiry):
                 self.claims[tid] = res
                 return Outcome.RENEWED
             return Outcome.STALE
@@ -249,7 +251,8 @@ class LocalReservationTable:
         if own_involved and protocol_intent == 2 and int(self.own.status) < int(ResStatus.EXECUTING):
             self.claims[tid] = res
             self.own = None
-            self.yield_cooldown[tid] = t + 8
+            if self.cooldown_steps > 0:
+                self.yield_cooldown[tid] = t + self.cooldown_steps
             return Outcome.LOST_OWN
 
         # Policy Protocol Head: DEFEND (intent == 1)
@@ -274,7 +277,8 @@ class LocalReservationTable:
             self.claims[tid] = res
             if own_involved:
                 self.own = None
-                self.yield_cooldown[tid] = t + 8  # Quarantine task for 8 steps to break preemption thrashing
+                if self.cooldown_steps > 0:
+                    self.yield_cooldown[tid] = t + self.cooldown_steps
                 return Outcome.LOST_OWN
             return Outcome.REPLACED
         return Outcome.KEPT

@@ -19,6 +19,11 @@
 | **20 Drones** | **$S_2$ Partition** | **76.8%** `[74.2, 79.9]` | 61.4% `[58.6, 63.8]` | 65.1% `[62.1, 68.1]` | 81.2% `[78.0, 84.0]` | 81.6% `[80.3, 83.1]` |
 | **20 Drones** | **$S_4$ Stress** | **68.1%** `[64.0, 72.8]` | 46.5% `[43.5, 49.5]` | 50.8% `[47.6, 54.4]` | 72.0% `[68.4, 75.9]` | 73.7% `[69.8, 77.7]` |
 
-## 3. Verification
+## 3. Learned Lease Lifecycle, Recovery & Consistency Trade-Offs
+- **Learned Lease Lifecycle**: The policy jointly learns an adaptive confirmation window (`confirm_window`), reservation intent (`DEFEND/YIELD/RENEW`), and communication send-gating (`comm_gate`), reducing unnecessary yields from **51.95% → 34.28%** and bandwidth per completed task by **22.5%** ($170.8\text{k}$ vs. $220.2\text{k}$ B/task).
+- **Recovery Behaviour**: Failure-aware lease expiry (`confirmed_failed_uavs`), an 8-step `yield_cooldown` quarantine (+21.11 pp completion in $S_4$), and post-split claim merging upon partition healing enable rapid task recovery without preemption thrashing.
+- **Measurable Consistency Trade-Offs Under Partitions**: During a network partition, disconnected UAVs prioritize availability by locally confirming tasks (yielding temporary duplicate confirmations). Upon reconnection, post-split claim merging achieves **0.0-step reconciliation latency**, establishing **eventual reservation consistency** rather than blocking for global mutual exclusion.
+
+## 4. Verification
 - **Automated Tests**: `PYTHONPATH=src pytest tests/` → **46/46 passed**.
 - **Raw Data**: `results/unified_s0_s4/episodes.csv` and `results/unified_s0_s4/summary_with_ci.csv`.

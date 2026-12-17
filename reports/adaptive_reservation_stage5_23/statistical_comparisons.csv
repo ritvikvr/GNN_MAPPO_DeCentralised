@@ -1,0 +1,16 @@
+comparison,metric,n_seeds,baseline_mean,variant_mean,abs_diff,ci_95_low,ci_95_high,test,raw_p,cohens_d,holm_p
+E0 vs E7_corrected (S0_nominal),weighted_completion_rate,30,0.974979,0.983438,0.008459,-0.001433,0.020883,Wilcoxon,0.140994,0.2666,0.986959
+E0 vs E7_corrected (S0_nominal),duplicate_rate,30,0.039587,0.127579,0.087993,0.060241,0.114234,Wilcoxon,7e-06,1.146,0.000104
+E0 vs E9_mobility_aware (S0_nominal),weighted_completion_rate,30,0.974979,0.98439,0.009412,6.9e-05,0.02201,Wilcoxon,0.090969,0.3036,0.727752
+E0 vs E9_mobility_aware (S0_nominal),duplicate_rate,30,0.039587,0.142115,0.102528,0.073944,0.129627,Wilcoxon,2e-05,1.2964,0.000262
+E0 vs E7_corrected (S4_combined_stress),weighted_completion_rate,30,0.924712,0.917769,-0.006944,-0.0306,0.022558,Wilcoxon,0.289095,-0.0947,1.0
+E0 vs E7_corrected (S4_combined_stress),duplicate_rate,30,0.039069,0.158514,0.119445,0.088119,0.15374,Wilcoxon,1.5e-05,1.2849,0.000208
+E0 vs E9_mobility_aware (S4_combined_stress),weighted_completion_rate,30,0.924712,0.920885,-0.003828,-0.02815,0.023273,Wilcoxon,0.478125,-0.0507,1.0
+E0 vs E9_mobility_aware (S4_combined_stress),duplicate_rate,30,0.039069,0.148612,0.109544,0.076214,0.142755,Wilcoxon,2.5e-05,1.1562,0.000297
+E0 vs E4 (S0_nominal),weighted_completion_rate,30,0.974979,0.984448,0.009469,-0.000411,0.022173,Wilcoxon,0.075304,0.2966,0.677737
+E0 vs E4 (S0_nominal),duplicate_rate,30,0.039587,0.122094,0.082508,0.05146,0.108836,Wilcoxon,5.6e-05,0.9976,0.000559
+E0 vs E4 (S4_combined_stress),weighted_completion_rate,30,0.924712,0.92007,-0.004643,-0.030662,0.022079,Wilcoxon,0.629162,-0.0609,1.0
+E0 vs E4 (S4_combined_stress),duplicate_rate,30,0.039069,0.137639,0.09857,0.067154,0.129707,Wilcoxon,3.4e-05,1.0817,0.000377
+CBF OFF vs ON (S4),weighted_completion_rate,10,0.948878,0.943514,-0.005363,-0.041563,0.036705,Wilcoxon,0.715001,-0.0794,1.0
+CBF OFF vs ON (S4),duplicate_rate,10,0.043105,0.045605,0.0025,-0.030882,0.0313,Wilcoxon,0.786457,0.0465,1.0
+CBF OFF vs ON (S4),energy_per_task,10,6.897023,7.380387,0.483364,-0.068726,1.084095,Wilcoxon,0.232422,0.4787,1.0

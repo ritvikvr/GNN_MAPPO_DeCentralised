@@ -1,0 +1,6 @@
+Paper,GNN architecture,MARL algorithm,Graph heterogeneity,Communication model,Task allocation,Reservation protocol,Energy feasibility,CBF-QP safety,Evaluation scale
+"Choi et al. (2009) CBBA",No,No (Auction),No,Partial (Sync/Async),Yes,No (Bundle consensus),No,No,Multi-UAV
+"Yu et al. (2022) MAPPO",No,MAPPO (CTDE),No,No,Partial,No,No,No,MPE/SMAC/Football
+"Brody et al. (2021) GATv2",GATv2,No,No,No,No,No,No,No,Graph benchmarks
+"Ames et al. (2019) CBF-QP",No,No,No,No,No,No,No,Yes,Control systems
+"GNN_MAPPO_DeCentralised (Ours)",GATv2 (reliability-biased),MAPPO (CTDE),Yes (UAV/TASK/BASE),"Yes (Loss, delay, partition)",Yes,Yes (Lease + fencing + cooldown),Yes (Wind-aware),Yes (Integrated),6-16 UAVs / 16-48 tasks

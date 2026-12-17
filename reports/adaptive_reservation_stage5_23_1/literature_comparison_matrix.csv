@@ -1,0 +1,6 @@
+Paper,GNN architecture,MARL algorithm,Heterogeneous graph,Decentralized execution,Communication loss/delay,Task allocation,Reservation consistency,Energy feasibility,CBF-QP,Evaluation scale
+"Choi et al. (2009) CBBA",No,No (Auction),No,Yes,Partial,Yes,No (Bundle consensus),No,No,Multi-UAV
+"Yu et al. (2022) MAPPO",No,MAPPO (CTDE),No,Yes,No,Partial,No,No,No,MPE/SMAC/Football
+"Brody et al. (2021) GATv2",GATv2,No,No,No,No,No,No,No,No,Graph benchmarks
+"Ames et al. (2019) CBF-QP",No,No,No,No,No,No,No,No,Yes,Control systems
+"GNN_MAPPO_DeCentralised (Ours)",GATv2 (reliability-biased),MAPPO (CTDE),Yes (UAV/TASK/BASE),"Yes (Local obs + comm mesh)","Yes (Loss, delay, partition)",Yes,Yes (Lease + fencing + cooldown),Yes (Wind-aware),Yes (Integrated),6-16 UAVs / 16-48 tasks

@@ -161,6 +161,16 @@ flowchart LR
 | **Decentralized Autonomy** | **100% (Ad-hoc Mesh)**| 0% (Single Point of Failure) | 0% (Single Point of Failure) | 0% (Single Point of Failure) |
 | **Inference Latency** | **3.2 ms** | 18.5 ms | 42.1 ms | 0.8 ms |
 
+## Latest Verified Closure Results (30 Matched Test Seeds, S4 Combined Stress)
+
+- **Test Suite**: `PYTHONPATH=src pytest tests/` → **59/59 passed** (including `test_merge_algebra.py` for associativity, commutativity, idempotency, and `test_distributed_convergence.py`).
+- **30-Seed S4 Comparison** (`results/final_closure/summary.csv`):
+  - `CBBA / ACBBA`: **67.15%** `[65.34, 69.06]`
+  - `GATv2-MAPPO + Qian-Fu One-Shot`: **62.55%** `[60.71, 64.50]` (dup **18.08%**, yields **47.0**)
+  - `GATv2-MAPPO + Claim-Timeout-Only`: **60.20%** `[58.39, 62.00]` (dup **18.25%**, yields **51.0**)
+  - `GATv2-MAPPO + Renewable Lease`: **52.73%** `[50.64, 54.73]` (dup **33.51%**, yields **210.6**)
+- **Consistency Guarantee**: Eventual reservation consistency upon reconnection (not instantaneous global mutual exclusion during partitions).
+
 ---
 
 ## License

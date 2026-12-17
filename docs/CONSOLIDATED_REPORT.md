@@ -64,4 +64,19 @@
 ---
 
 ## 5. Verification
-- **Automated Test Suite**: `PYTHONPATH=src pytest tests/` → **46/46 passed**.
+- **Automated Test Suite**: `PYTHONPATH=src pytest tests/` → **59/59 passed** (including `test_merge_algebra.py` for associativity, commutativity, and idempotency).
+
+---
+
+## 6. Final Research Closure (30 Matched Test Seeds, S4 Combined Stress)
+*Source*: [`results/final_closure/summary.csv`](file:///Users/ritvik/Desktop/GNN_MAPPO_DeCentralised/results/final_closure/summary.csv)
+
+| Arm | Weighted Completion (%) | 95% Bootstrap CI | Duplicate Rate (%) | Yields | Bytes / UAV / min |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **CBBA / ACBBA** | **67.15%** | `[65.34, 69.06]` | $0.00\%$ | $0.0$ | $35.7$ |
+| **GATv2-MAPPO + Qian-Fu One-Shot** | **62.55%** | `[60.71, 64.50]` | $18.08\%$ | $47.0$ | $23,242$ |
+| **GATv2-MAPPO + Claim-Timeout-Only** | $60.20\%$ | `[58.39, 62.00]` | $18.25\%$ | $51.0$ | $20,354$ |
+| **GATv2-MAPPO + Renewable Lease** | $52.73\%$ | `[50.64, 54.73]` | $33.51\%$ | $210.6$ | $38,846$ |
+
+- **Root Cause of S4 Gap**: Periodic renewals (`renew_period=4`) + protocol-head `DEFEND/YIELD` interactions under 35% loss and 1–4 step delay trigger **4.5× more yields** (`210.6` vs. `47.0`) than Qian-Fu one-shot leases.
+- **Guarantee**: Eventual reservation consistency upon reconnection (not instantaneous global mutual exclusion during partitions).

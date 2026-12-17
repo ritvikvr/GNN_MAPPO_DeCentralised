@@ -36,7 +36,7 @@ class CoordinationLayer:
         self.metrics["sent_heartbeats"] = 0
         self.metrics["discovery_latencies"] = []    # t_detected - t_created
         self._ids = itertools.count(1_000_000)    # claim msg ids (distinct from network ids)
-        self._was_partitioned = False
+        self._prev_nbrs: List[set[int]] = [set() for _ in range(n_uavs)]
         self._last_heard: List[Dict[int, int]] = [{} for _ in range(n_uavs)]
 
     # ------------------------------------------------------------------ topology
@@ -51,16 +51,21 @@ class CoordinationLayer:
                     peer for peer, last_t in self._last_heard[uid].items()
                     if t - last_t > timeout
                 }
-        # Post-split claim merge: when a network partition heals, immediately broadcast live claims
-        part_now = self.comm.partition_active(t)
-        if self._was_partitioned and not part_now and self.cc.enabled:
+        # Decentralized neighbour-reappearance reconciliation (no global partition oracle):
+        # When a UAV observes a newly reachable neighbour, it exchanges its live claims.
+        if self.cc.enabled:
             for uid in range(self.n):
-                if alive[uid]:
+                if not alive[uid]:
+                    self._prev_nbrs[uid] = set()
+                    continue
+                cur_nbrs = set(int(x) for x in self._nbrs(uid))
+                reappeared = cur_nbrs - self._prev_nbrs[uid]
+                if reappeared:
                     tab = self.tables[uid]
                     for claim in tab.live_claims():
-                        self._send_claim(uid, claim, tab.tasks.get(claim.task_id), t)
-            self.metrics["partition_merges"] += 1
-        self._was_partitioned = part_now
+                        self._send_claim(uid, claim, tab.tasks.get(claim.task_id), t, to=list(reappeared))
+                    self.metrics["partition_merges"] += 1
+                self._prev_nbrs[uid] = cur_nbrs
 
     def set_protocol_intent(self, uid: int, intent: int) -> None:
         self.protocol_intents[uid] = int(intent)

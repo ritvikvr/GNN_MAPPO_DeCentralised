@@ -25,7 +25,7 @@ import numpy as np
 from ..config import Config
 from ..coordination.bidding import compute_bid
 from ..coordination.protocol import CoordinationLayer
-from ..safety.cbf import CBFSafetyFilter
+from ..safety.cbf import CBFSafetyFilter, DynamicObstacle
 from ..safety.feasibility import FeasibilityChecker, TaskArrays
 from .communication import CommNetwork
 from .dynamics import WindModel, move_towards, nominal_travel_energy, service_energy
@@ -63,6 +63,7 @@ class UAVTaskEnv:
         self.bases = self._make_bases()
         self.checker = FeasibilityChecker(e, cfg.safety, self.bases)
         self.cbf = CBFSafetyFilter(d_min=15.0, gamma=1.0, v_max=20.0)
+        self.obstacles: List[DynamicObstacle] = []
         self.uavs = self._make_uavs(r_scn)
         self.tasks = self._make_tasks(r_scn)
         self.wind = WindModel(e, r_dyn)
@@ -371,6 +372,8 @@ class UAVTaskEnv:
     def _physics(self, t: int, comp) -> None:
         e, dt = self.cfg.env, self.cfg.env.dt
         wind = self.wind.step(dt)
+        for obs in self.obstacles:
+            obs.step(dt)
         for u in self.uavs:
             if u.status == UAVStatus.FAILED:
                 continue
@@ -385,15 +388,22 @@ class UAVTaskEnv:
                     self._abort_duplicate(u, t, comp, task)
                     used = e.hover_energy_per_s * dt
                 else:
-                    u.pos, step, used, u.vel = move_towards(u.pos, task.pos, u.speed, wind, dt, e)
                     if self.cfg.safety.cbf_enabled:
+                        d_vec = task.pos - u.pos
+                        dist_to_t = float(np.linalg.norm(d_vec))
+                        u_nom = (d_vec / dist_to_t) * min(u.speed, dist_to_t / max(dt, 1e-6)) if dist_to_t > 1e-9 else np.zeros(2)
                         nbr_pos = [o.pos for o in self.uavs if o.id != u.id and o.status != UAVStatus.FAILED]
                         nbr_vel = [o.vel for o in self.uavs if o.id != u.id and o.status != UAVStatus.FAILED]
-                        u_safe, _ = self.cbf.filter_velocity(u.pos, u.vel, nbr_pos, nbr_vel, v_max=u.speed)
+                        u_safe, _ = self.cbf.filter_velocity(u.pos, u_nom, nbr_pos, nbr_vel, obstacles=self.obstacles, v_max=u.speed)
                         u.vel = u_safe
+                        u.pos = u.pos + u_safe * dt
+                        step = float(np.linalg.norm(u_safe * dt))
+                        used = (e.hover_energy_per_s + e.move_energy_per_m * float(np.linalg.norm(u_safe))) * dt
                         self.m["cbf_interventions"] = float(self.cbf.metrics.cbf_interventions)
                         self.m["cbf_qp_infeasible"] = float(self.cbf.metrics.qp_infeasible)
                         self.m["min_inter_uav_dist"] = float(self.cbf.metrics.min_inter_uav_dist)
+                    else:
+                        u.pos, step, used, u.vel = move_towards(u.pos, task.pos, u.speed, wind, dt, e)
                     u.distance += step
                     if float(np.linalg.norm(task.pos - u.pos)) < 1e-6:
                         self._arrive(u, task, t, comp)
@@ -432,7 +442,12 @@ class UAVTaskEnv:
         e, s = self.cfg.env, self.cfg.safety
         d = float(np.linalg.norm(task.pos - u.pos))
         _, d_back = self.checker.nearest_base(task.pos)
-        need = nominal_travel_energy(d, e) + service_energy(task.service_duration, e) + nominal_travel_energy(d_back, e)
+        wind_vec = self.wind.vec if s.wind_aware_energy else None
+        if wind_vec is not None and np.linalg.norm(wind_vec) > 1e-9:
+            feas = self.checker.check(u, self._tasks_arrays([TaskInfo.from_task(task)]), t, wind=wind_vec)
+            need = float(feas.e_travel[0] * (1.0 + s.energy_margin) + feas.e_service[0] + feas.e_return[0])
+        else:
+            need = nominal_travel_energy(d, e) + service_energy(task.service_duration, e) + nominal_travel_energy(d_back, e)
         if u.energy - s.reserve_frac * u.capacity < need:
             self.m["energy_aborts"] += 1
             self._release_commitment(u, t, comp, switch=False)

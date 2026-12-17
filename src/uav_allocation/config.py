@@ -90,6 +90,17 @@ class CoordConfig:
     failure_aware_release: bool = False
     recovery_takeover: bool = False
     bundle_size: int = 1
+    # Adaptive confidence-weighted reservation flags (all default False for backward compatibility)
+    adaptive_lease: bool = False
+    confidence_weighted: bool = False
+    challenge_enabled: bool = False
+    challenge_hysteresis: float = 0.15
+    stability_window: int = 4
+    lease_min: int = 6
+    lease_max: int = 24
+    reliability_adaptive_e7: bool = False
+    proactive_yield_e8: bool = False
+    mobility_aware_e9: bool = False
 
 
 @dataclass

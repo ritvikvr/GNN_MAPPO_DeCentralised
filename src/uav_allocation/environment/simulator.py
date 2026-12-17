@@ -279,7 +279,12 @@ class UAVTaskEnv:
         slack = info.deadline - (t + float(feas.eta[0]) + info.service_duration)
         bid = compute_bid(info.priority, float(feas.eta[0]), info.service_duration, slack, float(feas.e_travel[0]), u.capacity)
         win = getattr(a, "confirm_window", 0)
-        self.coord.request(uid, info, bid, t, confirm_window=win)
+        self.coord.request(
+            uid, info, bid, t, confirm_window=win,
+            remaining_eta=float(feas.eta[0]),
+            estimated_energy_cost=float(feas.e_travel[0]),
+            capacity=float(u.capacity),
+        )
         u.task_id = a.task_id
         if getattr(a, "bundle", None):
             u.task_queue = list(a.bundle)
@@ -523,7 +528,12 @@ class UAVTaskEnv:
             slack = info.deadline - (t + float(feas.eta[0]) + info.service_duration)
             bid = compute_bid(info.priority, float(feas.eta[0]), info.service_duration, slack, float(feas.e_travel[0]), u.capacity)
             if self.mode != "centralized":
-                self.coord.request(u.id, info, bid, t)
+                self.coord.request(
+                    u.id, info, bid, t,
+                    remaining_eta=float(feas.eta[0]),
+                    estimated_energy_cost=float(feas.e_travel[0]),
+                    capacity=float(u.capacity),
+                )
             u.task_id = next_tid
             u.progress = 0.0
             u.status = UAVStatus.RESERVED if (self.mode != "centralized" and self.cfg.coordination.enabled) else UAVStatus.EN_ROUTE
@@ -592,7 +602,9 @@ class UAVTaskEnv:
                     u.status = UAVStatus.IDLE
                 return
             if u.task_id == tid and u.status in (UAVStatus.RESERVED, UAVStatus.EN_ROUTE, UAVStatus.EXECUTING):
-                if u.status in (UAVStatus.EN_ROUTE, UAVStatus.EXECUTING):
+                if u.status == UAVStatus.EN_ROUTE and self.cfg.coordination.proactive_yield_e8:
+                    self.m["proactive_yields"] += 1
+                elif u.status in (UAVStatus.EN_ROUTE, UAVStatus.EXECUTING):
                     self.m["duplicates"] += 1
                     comp["duplicate"] += 1
                 u.task_id, u.progress, u.status = -1, 0.0, UAVStatus.IDLE
@@ -634,7 +646,12 @@ class UAVTaskEnv:
                     best_u, best_bid, best_info = u, bid, info
 
             if best_u is not None and best_info is not None:
-                self.coord.request(best_u.id, best_info, best_bid, t)
+                self.coord.request(
+                    best_u.id, best_info, best_bid, t,
+                    remaining_eta=float(feas.eta[0]),
+                    estimated_energy_cost=float(feas.e_travel[0]),
+                    capacity=float(best_u.capacity),
+                )
                 best_u.task_id = tid
                 best_u.progress = 0.0
                 best_u.status = UAVStatus.RESERVED

@@ -31,13 +31,14 @@ from ..environment.uav import UAVStatus
 class ResStatus(IntEnum):
     PROVISIONAL = 0
     CONFIRMED = 1
-    EXECUTING = 2
-    RELEASED = 3
-    EXPIRED = 4
+    CHALLENGED = 2
+    EXECUTING = 3
+    RELEASED = 4
+    EXPIRED = 5
 
     @property
     def live(self) -> bool:
-        return self in (ResStatus.PROVISIONAL, ResStatus.CONFIRMED, ResStatus.EXECUTING)
+        return self in (ResStatus.PROVISIONAL, ResStatus.CONFIRMED, ResStatus.CHALLENGED, ResStatus.EXECUTING)
 
 
 @dataclass(frozen=True)
@@ -55,6 +56,10 @@ class Reservation:
     protocol_intent: int = 0 # sender protocol intent (0=AUTO, 1=DEFEND, 2=YIELD, 3=RENEW)
     sequence_number: int = 0 # monotonic per-reservation renewal sequence
     res_uid: str = ""        # persistent reservation identity across renewals
+    j_stamped: float = 0.0   # immutable mobility cost stamped at creation/refresh
+    remaining_eta: float = 0.0
+    estimated_energy_cost: float = 0.0
+    evaluation_step: int = 0
 
     @property
     def reservation_id(self) -> str:
@@ -205,8 +210,8 @@ class LocalReservationTable:
         return r
 
     # -------------------------------------------------------------- incoming claims
-    def receive_claim(self, res: Reservation, t: int, protocol_intent: int = 0) -> Outcome:
-        from .conflict_resolution import winner  # local import: avoid cycle
+    def receive_claim(self, res: Reservation, t: int, protocol_intent: int = 0, use_mobility_key: bool = False) -> Outcome:
+        from .conflict_resolution import mobility_winner, winner  # local import: avoid cycle
 
         tid = res.task_id
         if res.uav_id == self.uav_id:
@@ -240,7 +245,9 @@ class LocalReservationTable:
                 self.own = replace(self.own, version=res.version)       # same contention rules apply on the new epoch
                 self.claims[tid] = self.own
             else:
-                self.claims.pop(tid, None)
+                ex_cur = self.claims.get(tid)
+                if ex_cur is None or ex_cur.status != ResStatus.EXECUTING:
+                    self.claims.pop(tid, None)
         ex = self.claims.get(tid)
         if ex is None:
             self.claims[tid] = res
@@ -278,7 +285,7 @@ class LocalReservationTable:
         if own_involved and protocol_intent == 1 and not rival_defending and not rival_failed and int(res.status) < int(ResStatus.EXECUTING):
             w = self.own
         else:
-            w = winner(ex, res)
+            w = mobility_winner(ex, res) if use_mobility_key else winner(ex, res)
 
         if w is res:
             self.claims[tid] = res
@@ -354,6 +361,82 @@ class LocalReservationTable:
         """Order-independent, idempotent reconciliation of peer claims preserving tombstones."""
         for res in claims:
             self.receive_claim(res, t)
+
+    def challenge_claim(
+        self,
+        tid: int,
+        challenger_utility: float,
+        t: int,
+        hysteresis: float = 0.15,
+        stability_window: int = 4,
+    ) -> bool:
+        """Transition a CONFIRMED claim to CHALLENGED only if advantage exceeds hysteresis outside stability window."""
+        ex = self.claims.get(tid)
+        if ex is None or ex.status != ResStatus.CONFIRMED:
+            return False
+        if t - ex.timestamp < stability_window:
+            return False
+        if challenger_utility - float(ex.bid) <= hysteresis:
+            return False
+        self.claims[tid] = replace(ex, status=ResStatus.CHALLENGED, timestamp=t)
+        return True
+
+
+def compute_adaptive_lease(
+    progress: float,
+    comm_uncertainty: float,
+    l_min: int = 6,
+    l_max: int = 24,
+    theta_0: float = 0.0,
+    theta_1: float = 2.0,
+    theta_2: float = 2.0,
+) -> int:
+    """Compute adaptive lease duration L(i,t) = L_min + (L_max - L_min) * sigmoid(theta_0 + theta_1*P - theta_2*D)."""
+    p = float(np.clip(progress, 0.0, 1.0))
+    d = float(np.clip(comm_uncertainty, 0.0, 1.0))
+    logit = theta_0 + theta_1 * p - theta_2 * d
+    sig = 1.0 / (1.0 + float(np.exp(-logit)))
+    return int(round(l_min + (l_max - l_min) * sig))
+
+
+def confidence_weighted_utility(
+    bid: float,
+    confidence: float,
+    energy_margin: float,
+    eta: float,
+    comm_risk: float,
+    wb: float = 0.40,
+    wc: float = 0.25,
+    we: float = 0.15,
+    wt: float = 0.10,
+    wr: float = 0.10,
+) -> float:
+    """Compute calibrated confidence-weighted reservation utility U(i,j) separate from GATv2 attention."""
+    c = float(np.clip(confidence, 0.0, 1.0))
+    e = float(np.clip(energy_margin, 0.0, 1.0))
+    t_norm = float(np.clip(eta / 100.0, 0.0, 1.0))
+    r_norm = float(np.clip(comm_risk, 0.0, 1.0))
+    return float(wb * bid + wc * c + we * e - wt * t_norm - wr * r_norm)
+
+
+def compute_mobility_cost(
+    remaining_eta: float,
+    estimated_energy_cost: float,
+    deadline: float,
+    evaluation_step: int,
+    capacity: float,
+    wa: float = 0.6,
+    we: float = 0.4,
+) -> float:
+    """Deterministic, immutable mobility cost J_stamped (lower is better)."""
+    vals = (remaining_eta, estimated_energy_cost, deadline, capacity)
+    if not all(np.isfinite(v) for v in vals):
+        raise ValueError("Non-finite mobility snapshot input")
+    if remaining_eta < 0.0 or estimated_energy_cost < 0.0 or capacity <= 0.0:
+        raise ValueError("Negative mobility input or non-positive capacity")
+    eta_norm = float(np.clip(remaining_eta / max(1.0, deadline - evaluation_step), 0.0, 1.0))
+    eng_norm = float(np.clip(estimated_energy_cost / max(1e-6, capacity), 0.0, 1.0))
+    return float(wa * eta_norm + we * eng_norm)
 
     def has_confirmed_conflict(self, tid: int) -> bool:
         """Return True if another UAV holds a confirmed/executing claim on `tid`."""

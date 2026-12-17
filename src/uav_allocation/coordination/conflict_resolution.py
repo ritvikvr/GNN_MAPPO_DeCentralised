@@ -19,3 +19,21 @@ def priority_key(r: Reservation) -> Tuple[int, int, float, int]:
 
 def winner(a: Reservation, b: Reservation) -> Reservation:
     return a if priority_key(a) >= priority_key(b) else b
+
+
+def mobility_priority_key(r: Reservation) -> Tuple[int, int, int, float, float, int, str]:
+    """E9 order-independent key: valid EXECUTING protection first, then version, status, -J_stamped, bid, -uav_id, res_uid."""
+    is_exec = 1 if int(r.status) == 3 else 0  # ResStatus.EXECUTING == 3
+    return (
+        is_exec,
+        int(r.version),
+        int(r.status),
+        -round(float(r.j_stamped), 6),
+        round(float(r.bid), 6),
+        -int(r.uav_id),
+        str(r.reservation_id),
+    )
+
+
+def mobility_winner(a: Reservation, b: Reservation) -> Reservation:
+    return a if mobility_priority_key(a) >= mobility_priority_key(b) else b

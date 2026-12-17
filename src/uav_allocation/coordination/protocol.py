@@ -16,7 +16,16 @@ import numpy as np
 from ..config import CommConfig, CoordConfig
 from ..environment.communication import CommNetwork, Message, MsgKind
 from ..environment.task import TaskInfo
-from .reservations import LocalReservationTable, NeighborInfo, Outcome, Reservation, ResStatus
+from .reservations import (
+    LocalReservationTable,
+    NeighborInfo,
+    Outcome,
+    Reservation,
+    ResStatus,
+    compute_adaptive_lease,
+    compute_mobility_cost,
+    confidence_weighted_utility,
+)
 
 Event = Tuple[int, str, int]   # (uav_id, name, task_id)
 
@@ -94,12 +103,63 @@ class CoordinationLayer:
             self.comm.ground_send(Message(MsgKind.ANNOUNCE, -1, {"task": info}, 48, t), i, t, self.mc.command_loss)
 
     # ------------------------------------------------------------------ own claims
-    def request(self, uid: int, info: TaskInfo, bid: float, t: int, confirm_window: int = 0) -> Reservation:
+    def request(
+        self,
+        uid: int,
+        info: TaskInfo,
+        bid: float,
+        t: int,
+        confirm_window: int = 0,
+        remaining_eta: float | None = None,
+        estimated_energy_cost: float | None = None,
+        capacity: float | None = None,
+    ) -> Reservation:
         tab = self.tables[uid]
         tab.learn_task(info, t)
         if not self.cc.enabled:
             return tab.commit_local(info.id, bid, t, next(self._ids))
-        r = tab.request(info.id, bid, t, next(self._ids), confirm_window=confirm_window)
+        eff_bid = (
+            confidence_weighted_utility(
+                bid=float(bid),
+                confidence=float(np.clip(bid, 0.0, 1.0)),
+                energy_margin=0.5,
+                eta=10.0,
+                comm_risk=float(self.mc.loss_prob),
+            )
+            if self.cc.confidence_weighted
+            else float(bid)
+        )
+        r = tab.request(info.id, eff_bid, t, next(self._ids), confirm_window=confirm_window)
+        if self.cc.adaptive_lease:
+            l_min_eff = self.cc.lease_min
+            if self.cc.reliability_adaptive_e7 and float(self.mc.loss_prob) > 0.15:
+                l_min_eff = min(self.cc.lease_max, max(self.cc.lease_min, int(np.ceil(2 * int(self.mc.delay_max) + 2))))
+            eff_lease = compute_adaptive_lease(
+                progress=0.0,
+                comm_uncertainty=float(self.mc.loss_prob),
+                l_min=l_min_eff,
+                l_max=self.cc.lease_max,
+            )
+            r = replace(r, expiry=t + eff_lease)
+            tab.own = r
+            tab.claims[info.id] = r
+        if self.cc.mobility_aware_e9 and remaining_eta is not None and estimated_energy_cost is not None and capacity is not None:
+            j_val = compute_mobility_cost(
+                remaining_eta=float(remaining_eta),
+                estimated_energy_cost=float(estimated_energy_cost),
+                deadline=float(info.deadline),
+                evaluation_step=t,
+                capacity=float(capacity),
+            )
+            r = replace(
+                r,
+                j_stamped=j_val,
+                remaining_eta=float(remaining_eta),
+                estimated_energy_cost=float(estimated_energy_cost),
+                evaluation_step=t,
+            )
+            tab.own = r
+            tab.claims[info.id] = r
         self.metrics["requests"] += 1
         self._send_claim(uid, r, info, t)
         return r
@@ -218,8 +278,24 @@ class CoordinationLayer:
     def _claim(self, r: int, res: Reservation, t: int, events: List[Event]) -> None:
         tab = self.tables[r]
         mine_before = tab.own
+        if self.cc.challenge_enabled:
+            ex = tab.claims.get(res.task_id)
+            if ex is not None and ex.uav_id != res.uav_id and ex.status == ResStatus.CONFIRMED:
+                hyst_eff = (
+                    self.cc.challenge_hysteresis * (1.0 + 2.0 * float(self.mc.loss_prob))
+                    if (self.cc.reliability_adaptive_e7 and float(self.mc.loss_prob) > 0.15)
+                    else self.cc.challenge_hysteresis
+                )
+                if tab.challenge_claim(
+                    res.task_id,
+                    float(res.bid),
+                    t,
+                    hysteresis=hyst_eff,
+                    stability_window=self.cc.stability_window,
+                ):
+                    self.metrics["challenges"] += 1
         proto_intent = self.protocol_intents[r] if r < len(self.protocol_intents) else 0
-        out = tab.receive_claim(res, t, protocol_intent=proto_intent)
+        out = tab.receive_claim(res, t, protocol_intent=proto_intent, use_mobility_key=self.cc.mobility_aware_e9)
         if out == Outcome.STALE:
             self.metrics["stale_rejected"] += 1
         elif out == Outcome.LOST_OWN:

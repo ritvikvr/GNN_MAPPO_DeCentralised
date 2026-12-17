@@ -440,8 +440,16 @@ class UAVTaskEnv:
 
     def _arrive(self, u: UAV, task: Task, t: int, comp) -> None:
         if task.status == TaskStatus.IN_PROGRESS and task.owner != u.id or task.status.terminal:
+            self.m["duplicate_executions"] += 1
             self._abort_duplicate(u, t, comp, task)
             return
+        # Executor-side fencing check: reject if local claim epoch is behind task epoch
+        if self.mode != "centralized" and getattr(self, "fencing_check", True):
+            tab = self.coord.tables[u.id]
+            if tab.own is None or tab.own.task_id != task.id or tab.own.version < tab.epoch(task.id):
+                self.m["fenced_aborts"] += 1
+                self._abort_duplicate(u, t, comp, task)
+                return
         u.status = UAVStatus.EXECUTING
         u.progress = 0.0
         task.status, task.owner = TaskStatus.IN_PROGRESS, u.id

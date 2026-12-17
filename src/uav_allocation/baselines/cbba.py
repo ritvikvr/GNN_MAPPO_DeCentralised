@@ -91,3 +91,19 @@ class CBBA_ETC(CBBA):
 
     def __init__(self, max_bundle_size: int = 3):
         super().__init__(etc=True, etc_threshold=0.08, max_bundle_size=max_bundle_size)
+
+
+class ACBBA(CBBA):
+    """Asynchronous CBBA: updates bundles asynchronously on delayed/lossy local views."""
+    name = "acbba"
+
+    def __init__(self, max_bundle_size: int = 3):
+        super().__init__(etc=True, etc_threshold=0.15, max_bundle_size=max_bundle_size)
+
+
+class QianFuOneShotLease(CBBA):
+    """Qian & Fu-style one-shot lease: single fixed-duration claim without periodic renewal."""
+    name = "qian_fu_oneshot"
+
+    def __init__(self):
+        super().__init__(etc=False, max_bundle_size=1)

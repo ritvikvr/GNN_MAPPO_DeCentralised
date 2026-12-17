@@ -37,15 +37,20 @@ class CoordinationLayer:
         self.metrics["discovery_latencies"] = []    # t_detected - t_created
         self._ids = itertools.count(1_000_000)    # claim msg ids (distinct from network ids)
         self._was_partitioned = False
+        self._last_heard: List[Dict[int, int]] = [{} for _ in range(n_uavs)]
 
     # ------------------------------------------------------------------ topology
     def begin_step(self, t: int, pos: np.ndarray, alive: np.ndarray) -> None:
         self.adj = self.comm.adjacency(pos, t, alive)
-        # Failure-aware evidence propagation: if enabled, pass confirmed dead UAVs to local tables
+        # Heartbeat-timeout failure detection (replaces alive oracle):
+        # A peer is inferred failed if previously heard from and silent beyond neighbor_timeout.
         if self.cc.failure_aware_release:
-            dead_uavs = {i for i, is_alive in enumerate(alive) if not is_alive}
-            for tab in self.tables:
-                tab.confirmed_failed_uavs = dead_uavs
+            timeout = int(self.mc.neighbor_timeout)
+            for uid, tab in enumerate(self.tables):
+                tab.confirmed_failed_uavs = {
+                    peer for peer, last_t in self._last_heard[uid].items()
+                    if t - last_t > timeout
+                }
         # Post-split claim merge: when a network partition heals, immediately broadcast live claims
         part_now = self.comm.partition_active(t)
         if self._was_partitioned and not part_now and self.cc.enabled:
@@ -183,6 +188,7 @@ class CoordinationLayer:
             if msg.kind == MsgKind.ANNOUNCE:
                 tab.learn_task(p["task"], t)
             elif msg.kind == MsgKind.HEARTBEAT:
+                self._last_heard[r][msg.sender] = t
                 s = p["state"]
                 tab.neighbors[msg.sender] = NeighborInfo(
                     msg.sender, s["pos"], s["vel"], s["energy"], s["capacity"], s["payload_rem"],

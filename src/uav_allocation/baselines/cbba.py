@@ -3,7 +3,8 @@
 Includes:
 - Decentralized implementations (`DecentralizedCBBA`, `DecentralizedACBBA`,
   `DecentralizedQianFuLease`) that communicate exclusively via `CommNetwork`
-  using per-UAV local tables (no oracle access to other UAVs' state).
+  using `Message` objects, restrict candidates to announced tasks, and enforce
+  `FeasibilityChecker` constraints.
 - Centralized upper-bound oracle baselines (`CBBA_Oracle`, `CBBA_ETC_Oracle`,
   `ACBBA_Oracle`, `QianFuOneShotLease_Oracle`) preserved for backward compatibility.
 """
@@ -12,6 +13,7 @@ from __future__ import annotations
 from typing import Dict, List, Optional, Tuple
 import numpy as np
 
+from ..environment.communication import Message, MsgKind
 from ..environment.uav import Action, ActionKind, UAVStatus
 from .common import build_candidates
 
@@ -97,7 +99,8 @@ QianFuOneShotLease = QianFuOneShotLease_Oracle
 
 class DecentralizedCBBA:
     """Decentralized CBBA: per-UAV bundle, winning-bid y, winner z, timestamps s,
-    exchanged exclusively via `env.comm` (CommNetwork)."""
+    exchanged exclusively via `env.comm` (CommNetwork) using `Message` objects,
+    restricted to announced tasks and verified with `FeasibilityChecker`."""
     name = "decentralized_cbba"
     centralized = False
 
@@ -108,54 +111,75 @@ class DecentralizedCBBA:
         self.z: Dict[int, Dict[int, int]] = {}
         self.s: Dict[int, Dict[int, int]] = {}
         self.bundles: Dict[int, List[int]] = {}
-        self.inbox_cache: Dict[int, List[dict]] = {}
+        self._delivered_cache: Dict[int, List[Message]] = {}
 
     def _local_bid(self, u, task) -> float:
         dist = float(np.linalg.norm(u.pos - task.pos))
         eta = dist / max(float(u.speed), 1e-6)
-        return float(task.weight) / (1.0 + 0.05 * eta)
+        val = float(getattr(task, "value", getattr(task, "weight", 1.0)))
+        return val / (1.0 + 0.05 * eta)
+
+    def _is_feasible(self, env, u, task) -> bool:
+        feas_checker = getattr(env, "feasibility", None)
+        if feas_checker is not None and hasattr(feas_checker, "check"):
+            res = feas_checker.check(u, [task], env.t)
+            return bool(res.feasible[0]) if hasattr(res, "feasible") else bool(res)
+        # Fallback if no feasibility checker attached
+        return True
 
     def act(self, env) -> Dict[int, Action]:
         t = int(getattr(env, "t", 0))
         comm = getattr(env, "comm", None)
-        known_tasks = {tk.id: tk for tk in getattr(env, "tasks", []) if getattr(tk, "status", None) is not None}
+        # Enforce announced-task-only visibility
+        announced_tasks = {
+            tk.id: tk
+            for tk in getattr(env, "tasks", [])
+            if getattr(tk, "announced", True) and not getattr(getattr(tk, "status", None), "terminal", False)
+        }
 
-        # 1. Process received messages from CommNetwork
-        if comm is not None and hasattr(comm, "receive"):
-            for u in env.uavs:
-                if u.status == UAVStatus.FAILED:
+        # 1. Deliver messages from CommNetwork
+        if comm is not None and hasattr(comm, "deliver"):
+            for r, msg in comm.deliver(t):
+                self._delivered_cache.setdefault(r, []).append(msg)
+
+        for u in env.uavs:
+            if u.status == UAVStatus.FAILED:
+                continue
+            msgs = self._delivered_cache.pop(u.id, [])
+            uy = self.y.setdefault(u.id, {})
+            uz = self.z.setdefault(u.id, {})
+            us = self.s.setdefault(u.id, {})
+            for msg in msgs:
+                sender = getattr(msg, "sender", None)
+                payload = getattr(msg, "payload", {})
+                if sender is None or "table" not in payload:
                     continue
-                msgs = comm.receive(u.id, t)
-                uy = self.y.setdefault(u.id, {})
-                uz = self.z.setdefault(u.id, {})
-                us = self.s.setdefault(u.id, {})
-                for msg in msgs:
-                    sender = msg.get("sender")
-                    if sender is None:
-                        continue
-                    us[sender] = max(us.get(sender, -1), int(msg.get("t", t)))
-                    for tid, (bid_v, win_id) in msg.get("table", {}).items():
-                        cur_b = uy.get(tid, 0.0)
-                        cur_w = uz.get(tid, -1)
-                        if bid_v > cur_b or (bid_v == cur_b and win_id >= 0 and (cur_w < 0 or win_id < cur_w)):
-                            uy[tid] = float(bid_v)
-                            uz[tid] = int(win_id)
+                us[sender] = max(us.get(sender, -1), int(getattr(msg, "send_time", t)))
+                for tid, (bid_v, win_id) in payload["table"].items():
+                    cur_b = uy.get(tid, 0.0)
+                    cur_w = uz.get(tid, -1)
+                    if bid_v > cur_b or (bid_v == cur_b and win_id >= 0 and (cur_w < 0 or win_id < cur_w)):
+                        uy[tid] = float(bid_v)
+                        uz[tid] = int(win_id)
 
-        # 2. Bundle construction per UAV using only local tables
+        # 2. Bundle construction per UAV using only announced + feasible tasks
         actions: Dict[int, Action] = {}
+        all_uav_ids = [u.id for u in env.uavs if u.status != UAVStatus.FAILED]
         for u in env.uavs:
             if u.status == UAVStatus.FAILED:
                 continue
             uy = self.y.setdefault(u.id, {})
             uz = self.z.setdefault(u.id, {})
             ub = self.bundles.setdefault(u.id, [])
-            ub[:] = [tid for tid in ub if uz.get(tid) == u.id]
+            ub[:] = [tid for tid in ub if uz.get(tid) == u.id and tid in announced_tasks]
 
             while len(ub) < self.max_bundle_size:
                 best_tid = None
                 best_bid = 0.0
-                for tid, tk in known_tasks.items():
+                for tid, tk in announced_tasks.items():
                     if tid in ub:
+                        continue
+                    if not self._is_feasible(env, u, tk):
                         continue
                     b = self._local_bid(u, tk)
                     if b > uy.get(tid, 0.0) and b > best_bid:
@@ -167,11 +191,20 @@ class DecentralizedCBBA:
                 uz[best_tid] = u.id
                 ub.append(best_tid)
 
-            # 3. Broadcast local table via CommNetwork
+            # 3. Broadcast local table via CommNetwork.broadcast(Message, receivers, t)
             if comm is not None and hasattr(comm, "broadcast"):
                 table_payload = {tid: (uy[tid], uz[tid]) for tid in uy}
                 if table_payload or self.async_rebroadcast:
-                    comm.broadcast(u.id, t, {"sender": u.id, "t": t, "table": table_payload})
+                    receivers = [rid for rid in all_uav_ids if rid != u.id]
+                    if receivers:
+                        msg = Message(
+                            kind=MsgKind.COMMAND,
+                            sender=u.id,
+                            payload={"table": table_payload},
+                            size_bytes=64 + 16 * len(table_payload),
+                            send_time=t,
+                        )
+                        comm.broadcast(msg, receivers, t)
 
             if ub:
                 actions[u.id] = Action(ActionKind.TASK, task_id=ub[0])

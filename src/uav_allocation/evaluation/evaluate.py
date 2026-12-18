@@ -10,7 +10,7 @@ import pandas as pd
 
 from ..algorithms.mappo import load_actor
 from ..algorithms.rollout import ActorPolicy, run_episode
-from ..baselines import CENTRALIZED
+from ..baselines import CENTRALIZED, DECENTRALIZED
 from ..config import Config, with_changes
 from ..environment.simulator import UAVTaskEnv
 from ..graph.features import feature_dims
@@ -24,6 +24,8 @@ def make_policy(method: str, cfg: Config, checkpoint: Optional[str] = None, devi
     """Returns (policy, cfg_to_use). The learned actor's architecture comes from the checkpoint's saved config."""
     if method in CENTRALIZED:
         return CENTRALIZED[method](), cfg
+    if method in DECENTRALIZED:
+        return DECENTRALIZED[method](), cfg
     if method == "local_greedy":
         return LocalGreedyPolicy(cfg, feature_dims(cfg)), cfg
     if method == "gnn_mappo":

@@ -1,4 +1,4 @@
-"""Unit tests for Stage 5.24 validity-study fixes (I1-I6)."""
+"""Unit and regression tests for Stage 5.24 validity-study fixes."""
 import numpy as np
 from uav_allocation.baselines.cbba import (
     CBBA_Oracle,
@@ -6,7 +6,8 @@ from uav_allocation.baselines.cbba import (
     DecentralizedACBBA,
     DecentralizedQianFuLease,
 )
-from uav_allocation.config import CoordConfig
+from uav_allocation.config import Config, CoordConfig
+from uav_allocation.evaluation.evaluate import make_policy
 
 
 def test_decentralized_baselines_are_not_centralized():
@@ -16,14 +17,15 @@ def test_decentralized_baselines_are_not_centralized():
     assert DecentralizedQianFuLease.centralized is False
 
 
-def test_decentralized_baselines_do_not_read_other_uavs_directly():
-    """Verify DecentralizedCBBA only uses CommNetwork and local UAV state."""
+def test_decentralized_baselines_reject_unannounced_and_infeasible_tasks():
+    """Verify DecentralizedCBBA only considers announced + feasible tasks and uses CommNetwork."""
     class DummyTask:
-        def __init__(self, tid, pos):
+        def __init__(self, tid, pos, announced=True):
             self.id = tid
             self.pos = np.array(pos, dtype=float)
-            self.weight = 1.0
-            self.status = "PENDING"
+            self.value = 1.0
+            self.announced = announced
+            self.status = type("S", (), {"terminal": False})()
 
     class DummyUAV:
         def __init__(self, uid, pos):
@@ -35,24 +37,41 @@ def test_decentralized_baselines_do_not_read_other_uavs_directly():
     class DummyComm:
         def __init__(self):
             self.sent = []
-        def broadcast(self, sender, t, payload):
-            self.sent.append((sender, t, payload))
-        def receive(self, uid, t):
+        def broadcast(self, msg, receivers, t):
+            self.sent.append((msg, receivers, t))
+        def deliver(self, t):
             return []
+
+    class DummyFeas:
+        def check(self, u, tasks, t):
+            # Reject task 12 as infeasible
+            return type("F", (), {"feasible": [tk.id != 12 for tk in tasks]})()
 
     class DummyEnv:
         def __init__(self):
             self.t = 0
             self.uavs = [DummyUAV(0, [0, 0]), DummyUAV(1, [100, 0])]
-            self.tasks = [DummyTask(10, [10, 0]), DummyTask(11, [90, 0])]
+            self.tasks = [
+                DummyTask(10, [10, 0], announced=False),   # unannounced -> must be ignored
+                DummyTask(12, [15, 0], announced=True),    # infeasible -> must be rejected
+                DummyTask(13, [20, 0], announced=True),    # valid
+            ]
             self.comm = DummyComm()
+            self.feasibility = DummyFeas()
 
     env = DummyEnv()
     cbba = DecentralizedCBBA(max_bundle_size=1)
     actions = cbba.act(env)
     assert len(env.comm.sent) == 2
-    assert actions[0].task_id == 10
-    assert actions[1].task_id == 11
+    assert actions[0].task_id == 13
+    assert actions[1].task_id == 13
+
+
+def test_evaluate_registers_decentralized_baselines():
+    cfg = Config()
+    for name in ["decentralized_cbba", "decentralized_acbba", "decentralized_qian_fu_lease"]:
+        pol, _ = make_policy(name, cfg)
+        assert pol.centralized is False
 
 
 def test_validity_config_flags_default_false():

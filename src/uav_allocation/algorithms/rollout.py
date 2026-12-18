@@ -106,7 +106,7 @@ def run_episode(env: UAVTaskEnv, policy: Any, seed: int, options: Optional[dict]
     while not done:
         if on_step is not None and env.t % frame_every == 0:
             on_step(env)
-        if central:
+        if central or hasattr(policy, "act"):
             actions = policy.act(env)
         else:
             ids = obs["decision_uavs"]

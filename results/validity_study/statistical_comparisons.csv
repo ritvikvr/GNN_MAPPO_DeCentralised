@@ -1,0 +1,13 @@
+scenario,comparison,metric,n_seeds,mean_diff,raw_p
+S0_nominal,cbba_oracle vs decentralized_cbba,weighted_completion_rate,30,-0.5147082004502385,1.862645149230957e-09
+S0_nominal,cbba_oracle vs decentralized_cbba,duplicate_rate,30,0.04833333333333333,0.04122683333716368
+S0_nominal,cbba_oracle vs decentralized_acbba,weighted_completion_rate,30,-0.5147082004502385,1.862645149230957e-09
+S0_nominal,cbba_oracle vs decentralized_acbba,duplicate_rate,30,0.04833333333333333,0.04122683333716368
+S0_nominal,cbba_oracle vs decentralized_qian_fu_lease,weighted_completion_rate,30,-0.4809688038975425,2.5630832507250074e-06
+S0_nominal,cbba_oracle vs decentralized_qian_fu_lease,duplicate_rate,30,0.021818181818181816,0.06559969214707187
+S4_combined_stress,cbba_oracle vs decentralized_cbba,weighted_completion_rate,30,-0.4364237551903782,1.862645149230957e-09
+S4_combined_stress,cbba_oracle vs decentralized_cbba,duplicate_rate,30,0.09047619047619046,0.011513828076845417
+S4_combined_stress,cbba_oracle vs decentralized_acbba,weighted_completion_rate,30,-0.4364237551903782,1.862645149230957e-09
+S4_combined_stress,cbba_oracle vs decentralized_acbba,duplicate_rate,30,0.09047619047619046,0.011513828076845417
+S4_combined_stress,cbba_oracle vs decentralized_qian_fu_lease,weighted_completion_rate,30,-0.4276761058291155,1.862645149230957e-09
+S4_combined_stress,cbba_oracle vs decentralized_qian_fu_lease,duplicate_rate,30,0.07814814814814815,0.004976730754213936

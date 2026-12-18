@@ -1,0 +1,5 @@
+seed,condition,commitments,duplicates,yields,tasks_expired,weighted_completion_rate
+2000000,stage7_default,69,0,105,16,0.0
+2000000,orig_cfg,NA,0,NA,NA,0.0
+2000000,no_protocol_true,NA,0,NA,NA,0.0
+2000000,best_pt,NA,0,NA,NA,0.0

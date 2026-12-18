@@ -273,7 +273,16 @@ class CoordinationLayer:
                 self._claim(r, p["res"], t, events)
                 if msg.kind == MsgKind.RELEASE and p.get("completed"):
                     tab.mark_done(p["res"].task_id, t)
+            elif msg.kind == MsgKind.COMMAND:
+                if not hasattr(self, "_baseline_inbox"):
+                    self._baseline_inbox: Dict[int, List[Message]] = {}
+                self._baseline_inbox.setdefault(r, []).append(msg)
         return events
+
+    def pop_baseline_inbox(self, uid: int) -> List[Message]:
+        if not hasattr(self, "_baseline_inbox"):
+            return []
+        return self._baseline_inbox.pop(uid, [])
 
     def _claim(self, r: int, res: Reservation, t: int, events: List[Event]) -> None:
         tab = self.tables[r]

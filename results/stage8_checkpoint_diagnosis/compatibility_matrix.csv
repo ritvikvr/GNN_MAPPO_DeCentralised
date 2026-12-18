@@ -1,0 +1,6 @@
+component,expected_training,actual_evaluation,mismatch_severity,evidence,diagnostic_action
+env_scale,15u/45t/2b/1000m,6u/16t/1b/500m,High,best_gatv2_mappo.pt config dict,Tested orig_cfg directly -> still 0.00%
+coord_config,None saved,CoordConfig(),Medium,best_gatv2_mappo.pt config dict,Tested no_protocol=True -> still 0.00%
+actor_loading,ActorPolicy,ActorPolicy,None,make_policy('gnn_mappo') succeeded,Passed
+action_selection,TASK/WAIT/RETURN,TASK:45 WAIT:103 RETURN:5 (50 steps),None,Action trace on seed 2000000,Passed
+task_execution,Complete tasks,69 commitments / 105 yields / 16 EXPIRED,Critical,Full 300-step trace on seed 2000000,Retraining required

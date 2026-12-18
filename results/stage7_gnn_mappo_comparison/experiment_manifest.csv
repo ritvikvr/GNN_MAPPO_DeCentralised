@@ -1,0 +1,2 @@
+git_commit,branch,checkpoint,timestamp,n_seeds,seed_range,scenarios,methods
+839c94c,main,checkpoints/trained/best_gatv2_mappo.pt,2026-12-18T19:15:10.438034,30,2000000-2000029,S0_nominal;S4_combined_stress,cbba_oracle;decentralized_cbba;decentralized_acbba;decentralized_qian_fu_lease;gnn_mappo

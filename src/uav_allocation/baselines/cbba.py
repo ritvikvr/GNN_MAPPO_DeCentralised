@@ -137,8 +137,13 @@ class DecentralizedCBBA:
             if getattr(tk, "announced", True) and not getattr(getattr(tk, "status", None), "terminal", False)
         }
 
-        # 1. Deliver messages from CommNetwork
-        if comm is not None and hasattr(comm, "deliver"):
+        # 1. Read delivered messages from authoritative coord inbox (no double-draining of CommNetwork)
+        coord = getattr(env, "coord", None)
+        if coord is not None and hasattr(coord, "pop_baseline_inbox"):
+            for u in env.uavs:
+                if u.status != UAVStatus.FAILED:
+                    self._delivered_cache.setdefault(u.id, []).extend(coord.pop_baseline_inbox(u.id))
+        elif comm is not None and hasattr(comm, "deliver"):
             for r, msg in comm.deliver(t):
                 self._delivered_cache.setdefault(r, []).append(msg)
 

@@ -1,0 +1,17 @@
+scenario,comparison,metric,n_seeds,mean_diff,ci_95_low,ci_95_high,cohens_dz,raw_p,holm_p
+S0_nominal,gnn_mappo vs cbba_oracle,weighted_completion_rate,30,-0.7333174306091623,-0.777793600747363,-0.6878881820080925,-5.860873894568761,1.862645149230957e-09,2.9802322387695312e-08
+S0_nominal,gnn_mappo vs cbba_oracle,duplicate_rate,30,0.0,0.0,0.0,0.0,1.0,1.0
+S0_nominal,gnn_mappo vs decentralized_cbba,weighted_completion_rate,30,-0.1137291888710434,-0.16841049962399518,-0.06450134485474698,-0.771255980225262,0.0002919049007944203,0.0035028588095330432
+S0_nominal,gnn_mappo vs decentralized_cbba,duplicate_rate,30,0.0,0.0,0.0,0.0,1.0,1.0
+S0_nominal,gnn_mappo vs decentralized_acbba,weighted_completion_rate,30,-0.1137291888710434,-0.16757689160836284,-0.06577488194321153,-0.771255980225262,0.0002919049007944203,0.0035028588095330432
+S0_nominal,gnn_mappo vs decentralized_acbba,duplicate_rate,30,0.0,0.0,0.0,0.0,1.0,1.0
+S0_nominal,gnn_mappo vs decentralized_qian_fu_lease,weighted_completion_rate,30,-0.08241232064761478,-0.14432581712728773,-0.03273851773851775,-0.5158741774936263,0.005062032126267864,0.04555828913641078
+S0_nominal,gnn_mappo vs decentralized_qian_fu_lease,duplicate_rate,30,0.0,0.0,0.0,0.0,1.0,1.0
+S4_combined_stress,gnn_mappo vs cbba_oracle,weighted_completion_rate,30,-0.6590406826169868,-0.7014756556833097,-0.6160959291190864,-5.586901618626069,1.862645149230957e-09,2.9802322387695312e-08
+S4_combined_stress,gnn_mappo vs cbba_oracle,duplicate_rate,30,0.0,0.0,0.0,0.0,1.0,1.0
+S4_combined_stress,gnn_mappo vs decentralized_cbba,weighted_completion_rate,30,-0.12085658838335339,-0.16477035438408708,-0.08079353806408023,-0.9722511243992742,0.00013142044453892055,0.0018398862235448877
+S4_combined_stress,gnn_mappo vs decentralized_cbba,duplicate_rate,30,-0.008333333333333333,-0.025,0.0,-0.1825741858350554,0.31731050786291415,1.0
+S4_combined_stress,gnn_mappo vs decentralized_acbba,weighted_completion_rate,30,-0.12085658838335339,-0.16560927335296124,-0.07966694737127217,-0.9722511243992742,0.00013142044453892055,0.0018398862235448877
+S4_combined_stress,gnn_mappo vs decentralized_acbba,duplicate_rate,30,-0.008333333333333333,-0.025,0.0,-0.1825741858350554,0.31731050786291415,1.0
+S4_combined_stress,gnn_mappo vs decentralized_qian_fu_lease,weighted_completion_rate,30,-0.07819361275202737,-0.14061020161897464,-0.029524439418121044,-0.48814158149160586,0.003345618115850882,0.03345618115850882
+S4_combined_stress,gnn_mappo vs decentralized_qian_fu_lease,duplicate_rate,30,0.0,0.0,0.0,0.0,1.0,1.0

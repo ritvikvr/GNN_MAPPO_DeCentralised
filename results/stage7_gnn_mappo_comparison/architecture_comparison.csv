@@ -1,0 +1,6 @@
+method,controller,graph_type,comm_layer,announced_only,feasibility_checked,reservation_protocol,cbf_qp
+cbba_oracle,centralized,None (global matrix),None (oracle),Yes,Yes,Global greedy bundle,No
+decentralized_cbba,decentralized,None (local y/z tables),CommNetwork (MsgKind.COMMAND),Yes,Yes,Bundle consensus,No
+decentralized_acbba,decentralized,None (local y/z tables),CommNetwork (MsgKind.COMMAND),Yes,Yes,Async bundle consensus,No
+decentralized_qian_fu_lease,decentralized,None (local y/z tables),CommNetwork (MsgKind.COMMAND),Yes,Yes,One-shot lease (L=24),No
+gnn_mappo,decentralized,Heterogeneous (UAV/TASK/BASE) GATv2,CommNetwork (HEARTBEAT/REQUEST/RELEASE),Yes,Yes,Lease + epoch fencing + 8-step cooldown,Yes (pre-integration)

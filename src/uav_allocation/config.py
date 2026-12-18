@@ -116,6 +116,7 @@ class RewardConfig:
     w_s: float = 0.1
     w_d: float = 0.5
     w_q: float = 0.002
+    yield_penalty: float = 0.0
 
 
 @dataclass
@@ -173,6 +174,7 @@ class TrainConfig:
     lr_schedule: bool = False
     normalize_adv: bool = True
     critic_warmup_iters: int = 0   # MAPPO: iterations that train only the critic (actor frozen)
+    curriculum_protocol_start_iter: int = 0  # 0 = disabled; >0 enables two-stage protocol curriculum
     eval_every: int = 5
     eval_episodes: int = 4
     device: str = "auto"

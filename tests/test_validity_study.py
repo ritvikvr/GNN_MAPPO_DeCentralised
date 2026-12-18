@@ -79,6 +79,10 @@ def test_validity_config_flags_default_false():
     assert cc.use_monotone_fencing_token is False
     assert cc.clock_skew_sigma == 0.0
     assert cc.use_online_link_estimator is False
+    cfg = Config()
+    assert cfg.train.curriculum_protocol_start_iter == 0
+    assert cfg.reward.yield_penalty == 0.0
+    assert hasattr(cfg.train, "bc")
 
 
 def test_comm_network_single_delivery_delay_and_loss():

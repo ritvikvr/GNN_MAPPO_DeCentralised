@@ -101,6 +101,10 @@ class CoordConfig:
     reliability_adaptive_e7: bool = False
     proactive_yield_e8: bool = False
     mobility_aware_e9: bool = False
+    # Validity-study flags (all default False / 0.0 for backward compatibility)
+    use_monotone_fencing_token: bool = False
+    clock_skew_sigma: float = 0.0
+    use_online_link_estimator: bool = False
 
 
 @dataclass
